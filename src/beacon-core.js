@@ -30,7 +30,6 @@ export async function runBeacon({ cmd, tool, text, deps }) {
 
   if (cmd === 'prompt') {
     writeTty(oscTitle(`${name} · "${truncate(text)}"`));
-    await client.flushQueue();
     await client.patchSession({ slug: projSlug, id, patch: { note: text, firstPrompt: text, lastSeen: now } });
     return;
   }
