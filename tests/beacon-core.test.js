@@ -47,14 +47,35 @@ test('start posts a record and paints title + color', async () => {
   assert.ok(tty.join('').includes('\x1b]2;todo-app\x07'));
 });
 
-test('prompt sets note and repaints title with the text', async () => {
+test('prompt repaints title and heartbeats only (no note write)', async () => {
   const { tty, client, deps } = baseDeps();
   await runBeacon({ cmd: 'prompt', tool: 'claude-code', text: 'add auth flow', deps });
   const patch = client.calls.patched[0];
-  assert.equal(patch.slug, 'todo-app');
-  assert.equal(patch.id, 's1');
-  assert.equal(patch.patch.note, 'add auth flow');
+  assert.deepEqual(patch, { slug: 'todo-app', id: 's1', patch: { lastSeen: '2026-07-01T00:00:00.000Z' } });
   assert.ok(tty.join('').includes('todo-app · "add auth flow"'));
+});
+
+test('tag writes the generated label as the note and refines the title', async () => {
+  const { tty, client, deps } = baseDeps();
+  deps.tagger = async () => 'Adding an auth flow';
+  await runBeacon({ cmd: 'tag', tool: 'claude-code', text: 'please add a login/auth flow', deps });
+  const patch = client.calls.patched[0];
+  assert.equal(patch.patch.note, 'Adding an auth flow');
+  assert.ok(tty.join('').includes('todo-app · Adding an auth flow'));
+});
+
+test('tag falls back to the truncated prompt when the tagger returns null', async () => {
+  const { client, deps } = baseDeps();
+  deps.tagger = async () => null;
+  await runBeacon({ cmd: 'tag', tool: 'claude-code', text: 'please add a login/auth flow', deps });
+  assert.equal(client.calls.patched[0].patch.note, 'please add a login/auth flow');
+});
+
+test('tag is a no-op for trivial prompts', async () => {
+  const { client, deps } = baseDeps();
+  deps.tagger = async () => 'should not run';
+  await runBeacon({ cmd: 'tag', tool: 'claude-code', text: 'yes', deps });
+  assert.equal(client.calls.patched.length, 0);
 });
 
 test('end closes the session and paints red', async () => {

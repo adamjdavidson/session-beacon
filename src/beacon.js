@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs';
 import { hostname } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
+import { fileURLToPath } from 'node:url';
 import { createRegistryClient } from './registry-client.js';
 import { writeTty } from './osc.js';
 import { runBeacon } from './beacon-core.js';
+import { generateTag } from './tagger.js';
 
 function arg(name) {
   const i = process.argv.indexOf(`--${name}`);
@@ -24,7 +26,8 @@ function gitRemote(cwd) {
 
 const cmd = process.argv[2];
 const hook = readStdin();
-const cwd = hook.cwd || process.cwd();
+const cwd = hook.cwd || arg('cwd') || process.cwd();
+const sid = hook.session_id || arg('session') || `${hostname()}-${cwd}`;
 const client = createRegistryClient({
   baseUrl: process.env.BEACON_URL,
   token: process.env.BEACON_TOKEN,
@@ -38,12 +41,34 @@ await runBeacon({
   tool: arg('tool') || 'claude-code',
   text: arg('text') || hook.prompt || '',
   deps: {
-    hook: { session_id: hook.session_id || `${hostname()}-${cwd}`, cwd, tab: hook.tab },
+    hook: { session_id: sid, cwd, tab: hook.tab },
     gitRemote: gitRemote(cwd),
     hostname: hostname(),
     envOverride: process.env.BEACON_ENV || '',
     now: new Date().toISOString(),
     client,
     writeTty,
+    tagger: async (promptText) => {
+      const endpoint = process.env.BEACON_TAG_ENDPOINT || 'http://127.0.0.1:8645/v1';
+      if (!endpoint) return null;
+      return generateTag({
+        prompt: promptText,
+        endpoint,
+        token: process.env.BEACON_TAG_TOKEN || 'beacon',
+        model: process.env.BEACON_TAG_MODEL || 'google/gemini-3.1-flash-lite',
+        fetchImpl: fetch,
+      });
+    },
   },
 });
+
+if (cmd === 'prompt') {
+  const text = arg('text') || hook.prompt || '';
+  if (text.trim()) {
+    const self = fileURLToPath(import.meta.url);
+    const child = spawn(process.execPath, [self, 'tag', '--tool', arg('tool') || 'claude-code', '--text', text, '--session', sid, '--cwd', cwd],
+      { detached: true, stdio: 'ignore', env: process.env });
+    child.on('error', () => {});
+    child.unref();
+  }
+}

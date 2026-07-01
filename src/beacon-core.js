@@ -2,6 +2,7 @@ import { deriveProjectKey, projectName, slug } from './identity.js';
 import { colorForProject, ENDED_RED } from './color.js';
 import { detectEnvironment } from './environment.js';
 import { oscTitle, oscBackground } from './osc.js';
+import { isTrivialPrompt } from './tagger.js';
 
 export function truncate(s) {
   return (s || '').replace(/\s+/g, ' ').trim().slice(0, 40);
@@ -30,7 +31,16 @@ export async function runBeacon({ cmd, tool, text, deps }) {
 
   if (cmd === 'prompt') {
     writeTty(oscTitle(`${name} · "${truncate(text)}"`));
-    await client.patchSession({ slug: projSlug, id, patch: { note: text, firstPrompt: text, lastSeen: now } });
+    await client.patchSession({ slug: projSlug, id, patch: { lastSeen: now } });
+    return;
+  }
+
+  if (cmd === 'tag') {
+    if (isTrivialPrompt(text)) return;
+    const label = deps.tagger ? await deps.tagger(text) : null;
+    const note = label || truncate(text);
+    if (label) writeTty(oscTitle(`${name} · ${label}`));
+    await client.patchSession({ slug: projSlug, id, patch: { note, lastSeen: now } });
     return;
   }
 
