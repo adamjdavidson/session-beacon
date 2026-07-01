@@ -65,10 +65,15 @@ await runBeacon({
 if (cmd === 'prompt') {
   const text = arg('text') || hook.prompt || '';
   if (text.trim()) {
-    const self = fileURLToPath(import.meta.url);
-    const child = spawn(process.execPath, [self, 'tag', '--tool', arg('tool') || 'claude-code', '--text', text, '--session', sid, '--cwd', cwd],
-      { detached: true, stdio: 'ignore', env: process.env });
-    child.on('error', () => {});
-    child.unref();
+    try {
+      const self = fileURLToPath(import.meta.url);
+      const child = spawn(process.execPath, [self, 'tag', '--tool', arg('tool') || 'claude-code', '--text', text, '--session', sid, '--cwd', cwd],
+        { detached: true, stdio: 'ignore', env: process.env });
+      child.on('error', () => {});
+      child.unref();
+    } catch {
+      // spawn can throw synchronously (EMFILE/ENFILE). Tagging is best-effort —
+      // it must never throw out of the prompt hook.
+    }
   }
 }
