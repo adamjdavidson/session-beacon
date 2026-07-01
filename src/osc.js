@@ -1,7 +1,8 @@
 import { writeFileSync } from 'node:fs';
 
 export function oscTitle(title) {
-  return `\x1b]2;${title}\x07`;
+  const safe = String(title).replace(/[\x00-\x1f\x7f-\x9f]/g, '');
+  return `\x1b]2;${safe}\x07`;
 }
 
 export function oscBackground(hex) {

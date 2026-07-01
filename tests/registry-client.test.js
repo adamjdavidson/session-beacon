@@ -69,6 +69,15 @@ test('flushQueue re-queues a line when replay returns HTTP 503', async () => {
   assert.equal(fs.files['/q'], line);
 });
 
+test('flushQueue re-queues a line when replay returns HTTP 429', async () => {
+  const line = JSON.stringify({ method: 'PATCH', path: '/session', body: { id: 's1' } }) + '\n';
+  const fs = memFs({ '/q': line });
+  const fetchImpl = async () => ({ ok: false, status: 429 });
+  const client = createRegistryClient({ baseUrl: 'https://w', token: 'tok', queuePath: '/q', fetchImpl, fs });
+  await client.flushQueue();
+  assert.equal(fs.files['/q'], line);
+});
+
 test('flushQueue drops a corrupt line but still replays a valid line after it', async () => {
   const validLine = JSON.stringify({ method: 'POST', path: '/session', body: { id: 's1' } }) + '\n';
   const fs = memFs({ '/q': 'not json at all\n' + validLine });

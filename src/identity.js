@@ -2,7 +2,8 @@ export function normalizeRemote(url) {
   let s = url.trim();
   s = s.replace(/^\w+:\/\//, '');        // strip protocol
   s = s.replace(/^[^@]+@/, '');           // strip user@
-  s = s.replace(/:/, '/');                // ssh host:path -> host/path
+  // scp-style "host:path" -> "host/path", but keep "host:port/path" intact.
+  s = s.replace(/^([^/:]+):(?!\d+(?:\/|$))/, '$1/');
   s = s.replace(/\/+$/, '');              // strip trailing slashes
   s = s.replace(/\.git$/, '');            // strip trailing .git
   s = s.replace(/\/+$/, '');              // strip any slashes left after .git strip

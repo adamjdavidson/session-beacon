@@ -28,3 +28,14 @@ Env (all optional; sensible defaults):
 
 Tagging is non-blocking and best-effort: if the proxy is unreachable the note
 falls back to the truncated prompt, and a session is never delayed.
+
+## Known limitations
+
+- Sessions in different repos that share a folder name (and have no distinct
+  git remote) group under one project name/color.
+- The offline queue file is shared per-machine; concurrent hooks writing it
+  can rarely lose a queued offline update (best-effort by design — the
+  registry is additive and never blocks a session).
+- Queue writes are best-effort: if the queue file itself is unwritable (disk
+  full/permissions), that one offline update is dropped rather than blocking
+  the session.

@@ -6,6 +6,7 @@ export function slugify(name) {
 }
 
 function unauthorized(request, env) {
+  if (!env.BEACON_TOKEN) return true; // no token configured -> deny everything
   return request.headers.get('Authorization') !== `Bearer ${env.BEACON_TOKEN}`;
 }
 

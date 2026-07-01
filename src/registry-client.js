@@ -10,7 +10,14 @@ export function createRegistryClient({ baseUrl, token, queuePath, fetchImpl, fs 
   }
 
   async function send(method, path, body) {
-    const res = await fetchImpl(`${baseUrl}${path}`, { method, headers, body: JSON.stringify(body) });
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    let res;
+    try {
+      res = await fetchImpl(`${baseUrl}${path}`, { method, headers, body: JSON.stringify(body), signal: controller.signal });
+    } finally {
+      clearTimeout(timer);
+    }
     if (!res || !res.ok) {
       const err = new Error(`bad status ${res && res.status}`);
       err.status = res ? res.status : 0;
@@ -30,12 +37,16 @@ export function createRegistryClient({ baseUrl, token, queuePath, fetchImpl, fs 
   }
 
   async function getWhere(project) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
     try {
-      const res = await fetchImpl(`${baseUrl}/where?project=${encodeURIComponent(project)}`, { headers });
+      const res = await fetchImpl(`${baseUrl}/where?project=${encodeURIComponent(project)}`, { headers, signal: controller.signal });
       if (!res || !res.ok) throw new Error('bad status');
       return await res.json();
     } catch {
       return { sessions: [] };
+    } finally {
+      clearTimeout(timer);
     }
   }
 
@@ -52,7 +63,8 @@ export function createRegistryClient({ baseUrl, token, queuePath, fetchImpl, fs 
           await send(parsed.method, parsed.path, parsed.body);
         } catch (e) {
           const s = e && e.status;
-          if (!(s >= 400 && s < 500)) remaining.push(line);
+          const permanent = s >= 400 && s < 500 && s !== 429;
+          if (!permanent) remaining.push(line);
         }
       }
       fs.writeFileSync(queuePath, remaining.length ? remaining.join('\n') + '\n' : '');

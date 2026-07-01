@@ -91,3 +91,9 @@ test('beat only refreshes lastSeen', async () => {
   await runBeacon({ cmd: 'beat', tool: 'claude-code', deps });
   assert.deepEqual(client.calls.patched[0], { slug: 'todo-app', id: 's1', patch: { lastSeen: '2026-07-01T00:00:00.000Z' } });
 });
+
+test('beat also flushes the offline queue first', async () => {
+  const { client, deps } = baseDeps();
+  await runBeacon({ cmd: 'beat', tool: 'claude-code', deps });
+  assert.equal(client.calls.flush, 1);
+});

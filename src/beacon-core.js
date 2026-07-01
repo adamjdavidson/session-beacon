@@ -16,6 +16,8 @@ export async function runBeacon({ cmd, tool, text, deps }) {
   const color = colorForProject(projectKey);
   const id = hook.session_id;
 
+  await client.flushQueue();
+
   if (cmd === 'start') {
     const record = {
       id, projectKey, projectName: name, slug: projSlug, color, tool,
@@ -24,7 +26,6 @@ export async function runBeacon({ cmd, tool, text, deps }) {
       startedAt: now, lastSeen: now, status: 'active',
     };
     writeTty(oscBackground(color) + oscTitle(name));
-    await client.flushQueue();
     await client.postSession(record);
     return;
   }

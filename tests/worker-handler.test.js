@@ -89,6 +89,13 @@ test('PATCH /session on missing record returns 404', async () => {
   assert.equal(res.status, 404);
 });
 
+test('GET /list rejects Authorization: Bearer undefined when BEACON_TOKEN is unset', async () => {
+  const e = { SESSIONS: makeKV(), BEACON_TOKEN: undefined };
+  const res = await handleRequest(
+    new Request('https://x/list', { headers: { Authorization: 'Bearer undefined' } }), e);
+  assert.equal(res.status, 401);
+});
+
 test('GET /where returns only the matching project, newest first', async () => {
   const e = env();
   await handleRequest(new Request('https://x/session', { method: 'POST', headers: auth(),

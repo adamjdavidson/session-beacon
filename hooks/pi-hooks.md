@@ -95,8 +95,10 @@ export default function (pi: ExtensionAPI) {
     void callBeacon("beat", { session_id: sessionId(ctx), cwd: ctx.cwd });
   });
 
+  // AWAIT end: the child is not detached, so if Pi exits before the PATCH
+  // completes, the child is killed and the session never gets marked closed.
   pi.on("session_shutdown", async (_event, ctx) => {
-    void callBeacon("end", { session_id: sessionId(ctx), cwd: ctx.cwd });
+    await callBeacon("end", { session_id: sessionId(ctx), cwd: ctx.cwd });
   });
 }
 ```

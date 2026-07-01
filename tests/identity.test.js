@@ -10,6 +10,14 @@ test('normalizeRemote handles https form', () => {
   assert.equal(normalizeRemote('https://github.com/me/todo-app.git'), 'github.com/me/todo-app');
 });
 
+test('normalizeRemote keeps the port intact for scp-style ssh remotes with a port', () => {
+  assert.equal(normalizeRemote('ssh://git@example.com:2222/team/repo.git'), 'example.com:2222/team/repo');
+});
+
+test('normalizeRemote still rewrites plain scp-style host:path remotes', () => {
+  assert.equal(normalizeRemote('git@github.com:me/todo-app.git'), 'github.com/me/todo-app');
+});
+
 test('deriveProjectKey prefers normalized remote', () => {
   assert.equal(
     deriveProjectKey({ cwd: '/home/x/wt-3', gitRemote: 'git@github.com:me/todo-app.git' }),

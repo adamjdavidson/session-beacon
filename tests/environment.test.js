@@ -6,10 +6,10 @@ test('explicit override wins', () => {
   assert.equal(detectEnvironment({ hostname: 'anything', override: 'vm:todo-builder' }), 'vm:todo-builder');
 });
 
-test('.local hostname is treated as local', () => {
-  assert.equal(detectEnvironment({ hostname: 'Adams-MacBook.local' }), 'local');
+test('any hostname without an override defaults to local', () => {
+  assert.equal(detectEnvironment({ hostname: 'exe-vm-1234.internal' }), 'local');
 });
 
-test('other hostnames become vm:<short-hostname>', () => {
-  assert.equal(detectEnvironment({ hostname: 'exe-vm-1234.internal' }), 'vm:exe-vm-1234');
+test('override still wins regardless of hostname', () => {
+  assert.equal(detectEnvironment({ hostname: 'exe-vm-1234.internal', override: 'vm:todo-builder' }), 'vm:todo-builder');
 });
