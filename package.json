@@ -1,0 +1,13 @@
+{
+  "name": "session-beacon",
+  "version": "0.1.0",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "beacon": "src/beacon.js",
+    "where": "src/where.js"
+  },
+  "scripts": {
+    "test": "node --test"
+  }
+}
