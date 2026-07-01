@@ -1,6 +1,10 @@
 export const HEARTBEAT_TTL_S = 43200; // 12h
 export const CLOSED_TTL_S = 1800;     // 30min
 
+function slugify(name) {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
 function unauthorized(request, env) {
   return request.headers.get('Authorization') !== `Bearer ${env.BEACON_TOKEN}`;
 }
@@ -44,6 +48,19 @@ export async function handleRequest(request, env) {
     const ttl = rec.status === 'closed' ? CLOSED_TTL_S : HEARTBEAT_TTL_S;
     await env.SESSIONS.put(key, JSON.stringify(rec), { expirationTtl: ttl });
     return json({ ok: true });
+  }
+
+  if (method === 'GET' && url.pathname === '/where') {
+    const project = url.searchParams.get('project') || '';
+    const prefix = `session:${slugify(project)}:`;
+    const { keys } = await env.SESSIONS.list({ prefix });
+    const sessions = [];
+    for (const { name } of keys) {
+      const v = await env.SESSIONS.get(name);
+      if (v) sessions.push(JSON.parse(v));
+    }
+    sessions.sort((a, b) => (a.lastSeen < b.lastSeen ? 1 : -1));
+    return json({ sessions });
   }
 
   return json({ error: 'not found' }, 404);

@@ -88,3 +88,19 @@ test('PATCH /session on missing record returns 404', async () => {
     body: patchBody({ id: 'nope' }) }), env());
   assert.equal(res.status, 404);
 });
+
+test('GET /where returns only the matching project, newest first', async () => {
+  const e = env();
+  await handleRequest(new Request('https://x/session', { method: 'POST', headers: auth(),
+    body: sessionBody({ id: 's1', lastSeen: '2026-07-01T00:00:00.000Z' }) }), e);
+  await handleRequest(new Request('https://x/session', { method: 'POST', headers: auth(),
+    body: sessionBody({ id: 's2', lastSeen: '2026-07-01T05:00:00.000Z' }) }), e);
+  await handleRequest(new Request('https://x/session', { method: 'POST', headers: auth(),
+    body: sessionBody({ id: 's3', slug: 'research', projectName: 'research' }) }), e);
+
+  const res = await handleRequest(new Request('https://x/where?project=Todo%20App', { headers: auth() }), e);
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.sessions.length, 2);
+  assert.deepEqual(body.sessions.map((s) => s.id), ['s2', 's1']); // newest lastSeen first
+});
