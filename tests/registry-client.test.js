@@ -87,3 +87,12 @@ test('enqueue is guarded: appendFileSync throwing does not propagate out of post
   const client = createRegistryClient({ baseUrl: 'https://w', token: 'tok', queuePath: '/q', fetchImpl, fs });
   await assert.doesNotReject(client.postSession({ id: 's1', slug: 'todo-app' }));
 });
+
+test('flushQueue is guarded: fs read/write errors do not propagate (never-block)', async () => {
+  const line = JSON.stringify({ method: 'POST', path: '/session', body: { id: 's1' } }) + '\n';
+  const fs = memFs({ '/q': line });
+  fs.readFileSync = () => { throw new Error('EACCES'); };
+  const fetchImpl = async () => ({ ok: true, status: 201 });
+  const client = createRegistryClient({ baseUrl: 'https://w', token: 'tok', queuePath: '/q', fetchImpl, fs });
+  await assert.doesNotReject(client.flushQueue());
+});

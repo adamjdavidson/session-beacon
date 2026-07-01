@@ -40,21 +40,26 @@ export function createRegistryClient({ baseUrl, token, queuePath, fetchImpl, fs 
   }
 
   async function flushQueue() {
-    if (!fs.existsSync(queuePath)) return;
-    const lines = fs.readFileSync(queuePath, 'utf8').split('\n').filter(Boolean);
-    const remaining = [];
-    for (const line of lines) {
-      let parsed;
-      try { parsed = JSON.parse(line); }
-      catch { continue; } // drop corrupt/partial lines
-      try {
-        await send(parsed.method, parsed.path, parsed.body);
-      } catch (e) {
-        const s = e && e.status;
-        if (!(s >= 400 && s < 500)) remaining.push(line);
+    try {
+      if (!fs.existsSync(queuePath)) return;
+      const lines = fs.readFileSync(queuePath, 'utf8').split('\n').filter(Boolean);
+      const remaining = [];
+      for (const line of lines) {
+        let parsed;
+        try { parsed = JSON.parse(line); }
+        catch { continue; } // drop corrupt/partial lines
+        try {
+          await send(parsed.method, parsed.path, parsed.body);
+        } catch (e) {
+          const s = e && e.status;
+          if (!(s >= 400 && s < 500)) remaining.push(line);
+        }
       }
+      fs.writeFileSync(queuePath, remaining.length ? remaining.join('\n') + '\n' : '');
+    } catch {
+      // Queue I/O (permissions, disk full) must never break a session — the
+      // visual layer works regardless, and the queue retries next run.
     }
-    fs.writeFileSync(queuePath, remaining.length ? remaining.join('\n') + '\n' : '');
   }
 
   return { postSession, patchSession, getWhere, flushQueue };

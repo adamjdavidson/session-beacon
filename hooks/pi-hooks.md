@@ -58,35 +58,45 @@ function sessionId(ctx: ExtensionContext): string {
   return id ? `pi-${id}` : `pi-${process.pid}`;
 }
 
-// Fire-and-forget: pipe the hook payload as JSON on stdin, same shape beacon.js
-// reads from Claude Code's hook stdin (session_id, cwd, prompt). Never throws,
-// never blocks the session on a beacon/network failure.
-function callBeacon(cmd: "start" | "prompt" | "beat" | "end", payload: Record<string, unknown>): void {
-  try {
-    const child = spawn("node", [BEACON, cmd, "--tool", "pi"], { stdio: ["pipe", "ignore", "ignore"] });
-    child.on("error", () => {});
-    child.stdin.write(JSON.stringify(payload));
-    child.stdin.end();
-  } catch {
-    // best-effort only
-  }
+// Pipe the hook payload as JSON on stdin, same shape beacon.js reads from Claude
+// Code's hook stdin (session_id, cwd, prompt). Returns a promise that resolves
+// when the beacon child exits (or on any failure). NEVER rejects/throws — a
+// beacon/network problem must not block the session. `await` it where ordering
+// matters; leave it un-awaited (void) where it's pure fire-and-forget.
+function callBeacon(cmd: "start" | "prompt" | "beat" | "end", payload: Record<string, unknown>): Promise<void> {
+  return new Promise((resolve) => {
+    try {
+      const child = spawn("node", [BEACON, cmd, "--tool", "pi"], { stdio: ["pipe", "ignore", "ignore"] });
+      child.on("error", () => resolve());
+      child.on("close", () => resolve());
+      child.stdin.write(JSON.stringify(payload));
+      child.stdin.end();
+    } catch {
+      resolve(); // best-effort only
+    }
+  });
 }
 
 export default function (pi: ExtensionAPI) {
+  // AWAIT start: the session record must be POSTed before before_agent_start's
+  // `prompt` PATCH runs, or that PATCH would 404 (record not created yet) and be
+  // dropped. Pi awaits the async handler, so this orders start ahead of prompt.
   pi.on("session_start", async (_event, ctx) => {
-    callBeacon("start", { session_id: sessionId(ctx), cwd: ctx.cwd });
+    await callBeacon("start", { session_id: sessionId(ctx), cwd: ctx.cwd });
   });
 
+  // Fire-and-forget (void): ordering vs. start is already guaranteed above, and
+  // these must not add latency to the agent turn.
   pi.on("before_agent_start", async (event, ctx) => {
-    callBeacon("prompt", { session_id: sessionId(ctx), cwd: ctx.cwd, prompt: event.prompt });
+    void callBeacon("prompt", { session_id: sessionId(ctx), cwd: ctx.cwd, prompt: event.prompt });
   });
 
   pi.on("tool_execution_end", async (_event, ctx) => {
-    callBeacon("beat", { session_id: sessionId(ctx), cwd: ctx.cwd });
+    void callBeacon("beat", { session_id: sessionId(ctx), cwd: ctx.cwd });
   });
 
   pi.on("session_shutdown", async (_event, ctx) => {
-    callBeacon("end", { session_id: sessionId(ctx), cwd: ctx.cwd });
+    void callBeacon("end", { session_id: sessionId(ctx), cwd: ctx.cwd });
   });
 }
 ```
