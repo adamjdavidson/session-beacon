@@ -55,3 +55,36 @@ test('GET /list returns all live sessions', async () => {
   const body = await res.json();
   assert.equal(body.sessions.length, 2);
 });
+
+function patchBody(over = {}) {
+  return JSON.stringify({ slug: 'todo-app', id: 's1', patch: {}, ...over });
+}
+
+test('PATCH /session merges note and keeps heartbeat TTL', async () => {
+  const e = env();
+  await handleRequest(new Request('https://x/session', { method: 'POST', headers: auth(), body: sessionBody() }), e);
+  const res = await handleRequest(new Request('https://x/session', { method: 'PATCH', headers: auth(),
+    body: patchBody({ patch: { note: 'add auth', lastSeen: '2026-07-01T01:00:00.000Z' } }) }), e);
+  assert.equal(res.status, 200);
+  const entry = e.SESSIONS.store.get('session:todo-app:s1');
+  assert.equal(JSON.parse(entry.value).note, 'add auth');
+  assert.equal(JSON.parse(entry.value).lastSeen, '2026-07-01T01:00:00.000Z');
+  assert.equal(entry.opts.expirationTtl, 43200);
+});
+
+test('PATCH /session with status closed uses 30-min TTL', async () => {
+  const e = env();
+  await handleRequest(new Request('https://x/session', { method: 'POST', headers: auth(), body: sessionBody() }), e);
+  const res = await handleRequest(new Request('https://x/session', { method: 'PATCH', headers: auth(),
+    body: patchBody({ status: 'closed' }) }), e);
+  assert.equal(res.status, 200);
+  const entry = e.SESSIONS.store.get('session:todo-app:s1');
+  assert.equal(JSON.parse(entry.value).status, 'closed');
+  assert.equal(entry.opts.expirationTtl, 1800);
+});
+
+test('PATCH /session on missing record returns 404', async () => {
+  const res = await handleRequest(new Request('https://x/session', { method: 'PATCH', headers: auth(),
+    body: patchBody({ id: 'nope' }) }), env());
+  assert.equal(res.status, 404);
+});

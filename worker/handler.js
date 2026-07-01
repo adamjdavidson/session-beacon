@@ -34,5 +34,17 @@ export async function handleRequest(request, env) {
     return json({ sessions: await readAll(env) });
   }
 
+  if (method === 'PATCH' && url.pathname === '/session') {
+    const { slug, id, patch = {}, status } = await request.json();
+    const key = `session:${slug}:${id}`;
+    const existing = await env.SESSIONS.get(key);
+    if (!existing) return json({ error: 'not found' }, 404);
+    const rec = { ...JSON.parse(existing), ...patch };
+    if (status) rec.status = status;
+    const ttl = rec.status === 'closed' ? CLOSED_TTL_S : HEARTBEAT_TTL_S;
+    await env.SESSIONS.put(key, JSON.stringify(rec), { expirationTtl: ttl });
+    return json({ ok: true });
+  }
+
   return json({ error: 'not found' }, 404);
 }
