@@ -52,14 +52,17 @@ He wants:
 | Registry backend | **Cloudflare Worker + KV** (shared HTTPS service) |
 | Session lifecycle | Clean close deletes; unclean close auto-expires via heartbeat TTL |
 | Closed-session grace window | **30 minutes** (shown as `[closed]`, then deleted) |
+| Ended-session color | **Red** — fixed for all closed tabs; reserved, excluded from palette |
 
 ## Visual layer
 
 ### Escape sequences (applied to the live terminal)
 - **Tab/window title:** `OSC 2 ; <title> BEL` → sets the supacode tab title.
 - **Background color:** `OSC 11 ; #RRGGBB BEL` → recolors the live tab instantly.
-- **Reset on end (optional):** `OSC 111` (reset background) if we choose to clear
-  color on session end.
+- **On end:** re-emit `OSC 11 ; #RRGGBB BEL` with the **fixed "ended" red** so any
+  closed tab is unmistakable during its grace window (see lifecycle). Red is
+  reserved and excluded from the per-project palette so it never collides with a
+  live project's color.
 
 Sequences are written to **`/dev/tty`** (not stdout), because hook stdout may be
 captured by the agent. Over SSH these pass through to the local supacode tab, so
@@ -74,7 +77,8 @@ color = palette[ hash(projectKey) % palette.length ]
   2. else the **git repo root folder name**,
   3. else the **current working directory**.
 - Palette: ~12–16 visually distinct, terminal-friendly colors (final list chosen
-  in implementation).
+  in implementation). **Red is reserved for ended sessions and excluded from the
+  palette.**
 - Because color is a pure function of `projectKey`, the **same project gets the
   same color on every machine and VM with zero network calls**.
 - *Optional later:* a manual override map for projects wanting a specific color.
@@ -129,14 +133,16 @@ Auth via a shared bearer token in an environment variable (never committed).
 3. **Ongoing activity** → `PostToolUse` / `UserPromptSubmit` hooks refresh
    `lastSeen` and the KV **TTL** (heartbeat).
 4. **Session end** → `SessionEnd` hook runs `beacon end`:
-   mark `status = closed`, set a **30-minute** expiry, optionally reset color.
+   mark `status = closed`, set a **30-minute** expiry, and re-emit `OSC 11` with
+   the **fixed "ended" red** so the tab turns red.
 5. **Query anytime** → `where <project>` → `GET /where` → printed table:
    environment, tab, tool, note, started, last-seen, `[closed]` if in grace.
 
 ## Session lifecycle & pruning
 
 - **Clean close** (`SessionEnd` fires): record marked `closed`, KV TTL set to
-  **30 min**, then auto-deleted. Shown as `[closed]` during the grace window.
+  **30 min**, then auto-deleted. The tab is recolored to the **fixed "ended" red**
+  and shown as `[closed]` during the grace window.
 - **Unclean close** (tab killed / VM dies / crash — `SessionEnd` never fires):
   each interaction refreshes the KV entry's TTL (heartbeat). With no more
   heartbeats the record **auto-expires** (backstop ~12h). No cron, no zombies.
