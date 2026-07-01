@@ -1,7 +1,7 @@
 export const HEARTBEAT_TTL_S = 43200; // 12h
 export const CLOSED_TTL_S = 1800;     // 30min
 
-function slugify(name) {
+export function slugify(name) {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 }
 
@@ -11,6 +11,14 @@ function unauthorized(request, env) {
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
+}
+
+async function readJsonBody(request) {
+  try {
+    return { body: await request.json() };
+  } catch {
+    return { error: true };
+  }
 }
 
 async function readAll(env) {
@@ -29,7 +37,8 @@ export async function handleRequest(request, env) {
   const method = request.method;
 
   if (method === 'POST' && url.pathname === '/session') {
-    const rec = await request.json();
+    const { body: rec, error } = await readJsonBody(request);
+    if (error) return json({ error: 'bad request' }, 400);
     await env.SESSIONS.put(`session:${rec.slug}:${rec.id}`, JSON.stringify(rec), { expirationTtl: HEARTBEAT_TTL_S });
     return json({ ok: true }, 201);
   }
@@ -39,7 +48,9 @@ export async function handleRequest(request, env) {
   }
 
   if (method === 'PATCH' && url.pathname === '/session') {
-    const { slug, id, patch = {}, status } = await request.json();
+    const { body, error } = await readJsonBody(request);
+    if (error) return json({ error: 'bad request' }, 400);
+    const { slug, id, patch = {}, status } = body;
     const key = `session:${slug}:${id}`;
     const existing = await env.SESSIONS.get(key);
     if (!existing) return json({ error: 'not found' }, 404);

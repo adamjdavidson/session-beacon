@@ -48,3 +48,42 @@ test('getWhere returns empty sessions on failure', async () => {
   const res = await client.getWhere('todo-app');
   assert.deepEqual(res, { sessions: [] });
 });
+
+test('flushQueue drops a line when replay returns HTTP 404', async () => {
+  const line = JSON.stringify({ method: 'PATCH', path: '/session', body: { id: 's1' } }) + '\n';
+  const fs = memFs({ '/q': line });
+  let attempts = 0;
+  const fetchImpl = async () => { attempts++; return { ok: false, status: 404 }; };
+  const client = createRegistryClient({ baseUrl: 'https://w', token: 'tok', queuePath: '/q', fetchImpl, fs });
+  await client.flushQueue();
+  assert.equal(fs.files['/q'], '');
+  assert.equal(attempts, 1);
+});
+
+test('flushQueue re-queues a line when replay returns HTTP 503', async () => {
+  const line = JSON.stringify({ method: 'PATCH', path: '/session', body: { id: 's1' } }) + '\n';
+  const fs = memFs({ '/q': line });
+  const fetchImpl = async () => ({ ok: false, status: 503 });
+  const client = createRegistryClient({ baseUrl: 'https://w', token: 'tok', queuePath: '/q', fetchImpl, fs });
+  await client.flushQueue();
+  assert.equal(fs.files['/q'], line);
+});
+
+test('flushQueue drops a corrupt line but still replays a valid line after it', async () => {
+  const validLine = JSON.stringify({ method: 'POST', path: '/session', body: { id: 's1' } }) + '\n';
+  const fs = memFs({ '/q': 'not json at all\n' + validLine });
+  const sent = [];
+  const fetchImpl = async (url) => { sent.push(url); return { ok: true, status: 201 }; };
+  const client = createRegistryClient({ baseUrl: 'https://w', token: 'tok', queuePath: '/q', fetchImpl, fs });
+  await client.flushQueue();
+  assert.deepEqual(sent, ['https://w/session']);
+  assert.equal(fs.files['/q'], '');
+});
+
+test('enqueue is guarded: appendFileSync throwing does not propagate out of postSession', async () => {
+  const fs = memFs();
+  fs.appendFileSync = () => { throw new Error('ENOSPC'); };
+  const fetchImpl = async () => { throw new Error('offline'); };
+  const client = createRegistryClient({ baseUrl: 'https://w', token: 'tok', queuePath: '/q', fetchImpl, fs });
+  await assert.doesNotReject(client.postSession({ id: 's1', slug: 'todo-app' }));
+});

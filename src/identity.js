@@ -3,8 +3,9 @@ export function normalizeRemote(url) {
   s = s.replace(/^\w+:\/\//, '');        // strip protocol
   s = s.replace(/^[^@]+@/, '');           // strip user@
   s = s.replace(/:/, '/');                // ssh host:path -> host/path
-  s = s.replace(/\.git$/, '');            // strip trailing .git
   s = s.replace(/\/+$/, '');              // strip trailing slashes
+  s = s.replace(/\.git$/, '');            // strip trailing .git
+  s = s.replace(/\/+$/, '');              // strip any slashes left after .git strip
   return s;
 }
 

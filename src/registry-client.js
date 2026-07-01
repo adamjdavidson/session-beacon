@@ -2,12 +2,20 @@ export function createRegistryClient({ baseUrl, token, queuePath, fetchImpl, fs 
   const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
 
   function enqueue(method, path, body) {
-    fs.appendFileSync(queuePath, JSON.stringify({ method, path, body }) + '\n');
+    try {
+      fs.appendFileSync(queuePath, JSON.stringify({ method, path, body }) + '\n');
+    } catch {
+      // best-effort queueing; never let a disk error propagate to the caller
+    }
   }
 
   async function send(method, path, body) {
     const res = await fetchImpl(`${baseUrl}${path}`, { method, headers, body: JSON.stringify(body) });
-    if (!res || !res.ok) throw new Error(`bad status ${res && res.status}`);
+    if (!res || !res.ok) {
+      const err = new Error(`bad status ${res && res.status}`);
+      err.status = res ? res.status : 0;
+      throw err;
+    }
     return res;
   }
 
@@ -36,9 +44,15 @@ export function createRegistryClient({ baseUrl, token, queuePath, fetchImpl, fs 
     const lines = fs.readFileSync(queuePath, 'utf8').split('\n').filter(Boolean);
     const remaining = [];
     for (const line of lines) {
-      const { method, path, body } = JSON.parse(line);
-      try { await send(method, path, body); }
-      catch { remaining.push(line); }
+      let parsed;
+      try { parsed = JSON.parse(line); }
+      catch { continue; } // drop corrupt/partial lines
+      try {
+        await send(parsed.method, parsed.path, parsed.body);
+      } catch (e) {
+        const s = e && e.status;
+        if (!(s >= 400 && s < 500)) remaining.push(line);
+      }
     }
     fs.writeFileSync(queuePath, remaining.length ? remaining.join('\n') + '\n' : '');
   }
