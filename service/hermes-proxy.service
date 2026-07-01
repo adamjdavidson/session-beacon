@@ -1,0 +1,13 @@
+[Unit]
+Description=hermes OpenAI-compatible proxy for session-beacon activity tags
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/hermes proxy start --provider nous --host 127.0.0.1 --port 8645
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

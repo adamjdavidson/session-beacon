@@ -1,0 +1,16 @@
+{
+  "hooks": {
+    "SessionStart": [
+      { "hooks": [ { "type": "command", "command": "node \"/home/exedev/code/session-beacon/src/beacon.js\" start --tool claude-code" } ] }
+    ],
+    "UserPromptSubmit": [
+      { "hooks": [ { "type": "command", "command": "node \"/home/exedev/code/session-beacon/src/beacon.js\" prompt --tool claude-code" } ] }
+    ],
+    "PostToolUse": [
+      { "hooks": [ { "type": "command", "command": "node \"/home/exedev/code/session-beacon/src/beacon.js\" beat --tool claude-code" } ] }
+    ],
+    "SessionEnd": [
+      { "hooks": [ { "type": "command", "command": "node \"/home/exedev/code/session-beacon/src/beacon.js\" end --tool claude-code" } ] }
+    ]
+  }
+}
